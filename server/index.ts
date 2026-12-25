@@ -11,9 +11,10 @@ import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { hybridEnrichLead, decryptApiKey, sanitizeLog, describeEnrichmentError } from "@/lib/enrichment";
 import { verifySmtp } from "@/lib/enrichment/smtp-verifier";
-import { parseLocale, filterByRadius, computeDedupeKey, type SearchResultItem } from "@/lib/search-utils";
+import { parseLocale, filterByRadius, filterByRelevance, topCategories, computeDedupeKey, type SearchResultItem } from "@/lib/search-utils";
 import { verifyInternalSecret } from "@/lib/internal-auth";
-import { fetchSerperResults } from "@/lib/search/serper";
+import { fetchSerperResults, categoriesOf } from "@/lib/search/serper";
+import { isSessionStillRunning } from "@/lib/scrape/session-guard";
 
 const EMAIL_REGEXP = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
@@ -203,6 +204,8 @@ interface SerpApiLocalResult {
   // absent), since the dedupe key falls back to name+location either way.
   place_id?: string;
   data_id?: string;
+  type?: string;
+  types?: string[];
 }
 
 async function fetchSerpApiResults(
@@ -255,6 +258,7 @@ async function fetchSerpApiResults(
         reviews: item.reviews || null,
         lat: typeof item.gps_coordinates?.latitude === "number" ? item.gps_coordinates.latitude : null,
         lng: typeof item.gps_coordinates?.longitude === "number" ? item.gps_coordinates.longitude : null,
+        categories: categoriesOf(item.type, item.types),
       });
       if (results.length >= targetCount) break;
     }
@@ -406,6 +410,11 @@ new Worker<ScrapeJobData>(
     let priorLocationsFound = 0;
     let priorPhonesFound = 0;
     let priorDuration = 0;
+    // The saved session config, carried forward on "Load more" so a save
+    // doesn't drop fields the continuation job never received (it only
+    // gets sessionId and userId, so enrichmentDepth used to be wiped).
+    let savedConfig: Record<string, unknown> = {};
+    let relevantCategories: string[] | null = null;
 
     try {
       if (isInitial) {
@@ -430,6 +439,9 @@ new Worker<ScrapeJobData>(
         radius = existing.radius;
         priorDuration = existing.duration ?? 0;
         const cfg = (existing.config as Record<string, unknown>) || {};
+        savedConfig = cfg;
+        // Older sessions have none saved; filterByRelevance then keeps all.
+        relevantCategories = Array.isArray(cfg.relevantCategories) ? (cfg.relevantCategories as string[]) : null;
         searchProvider = (cfg.searchProvider as string) || "serpapi";
         locale = (cfg.locale as string) || "en-US";
         continuation = (cfg.continuation as Continuation) || {};
@@ -455,7 +467,22 @@ new Worker<ScrapeJobData>(
       }
       const extractionKey = decryptApiKey(extractionKeyRecord.encryptedKey);
 
+      // Cancelled while queued: don't spend search credits on it.
+      if (await isCancelled(sessionId)) {
+        broadcast(sessionId, "aborted", { message: "Extraction cancelled" });
+        return { sessionId, cancelled: true };
+      }
+
       const batch = await runSearchBatch(searchProvider, extractionKey, query, location, continuation, locale);
+      // Decided once from the first page's top results and saved with the
+      // session: a "Load more" batch starts deep in the ranking, where the
+      // top results are already the loose matches this filter removes.
+      if (isInitial) relevantCategories = topCategories(batch.results);
+      const beforeRelevance = batch.results.length;
+      batch.results = filterByRelevance(batch.results, query, relevantCategories);
+      if (batch.results.length < beforeRelevance) {
+        console.log(`Session ${sessionId}: dropped ${beforeRelevance - batch.results.length} result(s) unrelated to "${query}".`);
+      }
       batch.results = filterByRadius(batch.results, radius);
       // Providers occasionally omit an address for a given result (confirmed
       // with Serper.dev) — a lead with no location at all can't be verified,
@@ -491,9 +518,17 @@ new Worker<ScrapeJobData>(
       const results: SearchResultItem[] = [];
       let newLeads: { id: string; businessName: string; location: string; phone: string | null; website: string | null; lat: number | null; lng: number | null; status: string }[] = [];
       let reFoundCount = 0;
+      let cancelledBeforeSave = false;
 
       await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+
+        // The search fetch above can take 10s+. A cancel during it must
+        // stop these results from being saved, not just stop enrichment.
+        if (!(await isSessionStillRunning(tx, sessionId))) {
+          cancelledBeforeSave = true;
+          return;
+        }
 
         const existingLeads = await tx.businessLead.findMany({
           where: { session: { userId } },
@@ -578,6 +613,11 @@ new Worker<ScrapeJobData>(
           );
         }
       });
+
+      if (cancelledBeforeSave) {
+        broadcast(sessionId, "aborted", { message: "Extraction cancelled" });
+        return { sessionId, cancelled: true };
+      }
 
       if (reFoundCount > 0) {
         console.log(`Session ${sessionId}: ${reFoundCount} result(s) matched a business already known from an earlier search, updated rather than duplicated.`);
@@ -821,12 +861,14 @@ new Worker<ScrapeJobData>(
           completedAt: new Date(),
           duration: priorDuration + batchDuration,
           config: {
-            enrichmentDepth: job.data.enrichmentDepth,
+            ...savedConfig,
+            enrichmentDepth: job.data.enrichmentDepth ?? savedConfig.enrichmentDepth,
             searchProvider,
             locale,
             continuation: JSON.parse(JSON.stringify(batch.continuation)),
             hasMore: batch.hasMore,
-          },
+            relevantCategories,
+          } as Prisma.InputJsonValue,
         },
       });
 

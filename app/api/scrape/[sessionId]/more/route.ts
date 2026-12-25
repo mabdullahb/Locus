@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireUserId, unauthorized } from "@/lib/auth-helpers";
 import { internalSecretHeaders } from "@/lib/internal-auth";
-
-const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:4000";
+import { getWorkerUrl } from "@/lib/worker-url";
 
 export async function POST(_req: Request, { params }: { params: Promise<{ sessionId: string }> }) {
   const { sessionId } = await params;
@@ -38,16 +37,18 @@ export async function POST(_req: Request, { params }: { params: Promise<{ sessio
   }
 
   try {
-    const expressRes = await fetch(`${SERVER_URL}/api/scrape/more`, {
+    const expressRes = await fetch(`${getWorkerUrl()}/api/scrape/more`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...internalSecretHeaders() },
       body: JSON.stringify({ sessionId: sessionId, userId }),
     });
     if (!expressRes.ok) {
+      console.error(`[scrape] worker rejected continuation: HTTP ${expressRes.status}`);
       await prisma.scrapeSession.update({ where: { id: sessionId }, data: { status: "completed" } });
       return NextResponse.json({ error: "Extraction service unavailable — please try again later." }, { status: 503 });
     }
-  } catch {
+  } catch (err) {
+    console.error(`[scrape] worker unreachable at ${getWorkerUrl()}:`, (err as { cause?: { code?: string } })?.cause?.code ?? err);
     await prisma.scrapeSession.update({ where: { id: sessionId }, data: { status: "completed" } });
     return NextResponse.json({ error: "Extraction service unavailable — please try again later." }, { status: 503 });
   }

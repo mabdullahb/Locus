@@ -19,6 +19,62 @@ export interface SearchResultItem {
   // be worse than no id: it would wrongly merge two different businesses
   // instead of just falling back to name+location matching.
   placeId: string | null;
+  // The provider's business categories, primary first ("Pharmacy",
+  // "Dental clinic", "CBSE school"). Null when the provider doesn't send
+  // them. With no category, filterByRelevance keeps a result only if its
+  // name contains the search word (see there).
+  categories?: string[] | null;
+}
+
+// Google Maps pads later result pages with loose matches: for "school
+// ambajogai" Serper returned a mobile store, a bus stand, beauty salons and
+// the town itself, mostly because their address mentioned a nearby school.
+// Matching the search word against the category isn't enough on its own:
+// 13 of 20 real dentists are categorized "Dental clinic", not "Dentist".
+// So the top-ranked results, which Google gets right, define the relevant
+// categories, and later results are kept when they share one of them or
+// mention the search word in their name or primary category.
+const RELEVANCE_SEED_COUNT = 10;
+const STOPWORDS = new Set(["the", "and", "best", "near", "top", "for", "with", "shop", "shops", "store", "stores"]);
+
+export function topCategories(results: SearchResultItem[]): string[] {
+  const seed = new Set<string>();
+  for (const r of results.slice(0, RELEVANCE_SEED_COUNT)) {
+    const primary = r.categories?.[0];
+    if (primary) seed.add(primary.toLowerCase());
+  }
+  return [...seed];
+}
+
+function stem(word: string): string {
+  if (word.endsWith("ies")) return word.slice(0, -3) + "y";
+  if (/(sses|shes|ches|xes)$/.test(word)) return word.slice(0, -2);
+  if (word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+  return word;
+}
+
+export function filterByRelevance(
+  results: SearchResultItem[], query: string, seedCategories: string[] | null | undefined,
+): SearchResultItem[] {
+  if (!seedCategories || seedCategories.length === 0) return results;
+  const seed = new Set(seedCategories.map((c) => c.toLowerCase()));
+  const terms = query
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length >= 3 && !STOPWORDS.has(w))
+    .map(stem);
+
+  // Only the primary category counts. Secondary ones are too loose: a beauty
+  // salon listing "Beauty school" further down got through a "school" search.
+  // A result with no category at all is, on Google Maps, almost always a
+  // locality ("Anand Nagar", the town itself), not a business, so it needs
+  // the search word in its name to stay.
+  return results.filter((r) => {
+    const primary = r.categories?.[0]?.toLowerCase() ?? "";
+    if (primary && seed.has(primary)) return true;
+    const haystack = `${r.title} ${primary}`.toLowerCase();
+    return terms.some((t) => haystack.includes(t));
+  });
 }
 
 // Normalizes a business name or address for the name+location dedup
@@ -62,10 +118,22 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
 // no geographic constraint, so a 1km search could return results from
 // anywhere. There's no separate geocoding call for the searched location
 // (which would need its own API key/dependency); instead the center point is
-// the centroid of whichever results in this batch have coordinates, and
-// anything farther than the chosen radius from that centroid is dropped.
+// the median position of whichever results in this batch have coordinates,
+// and anything farther than the chosen radius from it is dropped.
+//
+// Median, not mean: providers sometimes mix in a stray result far away
+// (Serper returned one school ~700 km off for "school ambajogai"). A single
+// outlier dragged the mean ~35 km away from the real cluster, so with a
+// 25 km radius every result failed the check and the search saved 0 leads.
+// The median stays on the cluster as long as most results are local.
 // Results with no coordinates (a provider field missing/changed) are kept
 // rather than silently dropped, since we have no way to judge their distance.
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 export function filterByRadius(results: SearchResultItem[], radiusKm: string): SearchResultItem[] {
   if (radiusKm === "unlimited") return results;
   const radius = parseFloat(radiusKm);
@@ -76,8 +144,8 @@ export function filterByRadius(results: SearchResultItem[], radiusKm: string): S
   );
   if (withCoords.length === 0) return results;
 
-  const centerLat = withCoords.reduce((sum, r) => sum + r.lat, 0) / withCoords.length;
-  const centerLng = withCoords.reduce((sum, r) => sum + r.lng, 0) / withCoords.length;
+  const centerLat = median(withCoords.map((r) => r.lat));
+  const centerLng = median(withCoords.map((r) => r.lng));
 
   return results.filter((r) => {
     if (r.lat == null || r.lng == null) return true;

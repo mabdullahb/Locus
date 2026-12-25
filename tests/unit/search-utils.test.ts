@@ -79,6 +79,21 @@ describe("filterByRadius", () => {
     expect(filterByRadius(results, "unlimited")).toEqual(results);
   });
 
+  it("isn't thrown off by one far-away outlier (real Serper case: 0 leads saved)", () => {
+    // "school ambajogai" on Serper: 19 schools in Ambajogai plus one result
+    // ~700 km away. The old mean center landed ~35 km off the town, so a
+    // 25 km radius dropped every single result.
+    const local = Array.from({ length: 19 }, (_, i) => ({
+      title: `School ${i}`, address: "Ambajogai", phone: null, website: null, placeId: null,
+      rating: null, reviews: null, lat: 18.68 + i * 0.003, lng: 76.37 + i * 0.002,
+    }));
+    const outlier = { ...local[0], title: "Far away", lat: 21.068, lng: 82.753 };
+
+    const filtered = filterByRadius([...local, outlier], "25");
+
+    expect(filtered.map((r) => r.title)).toEqual(local.map((r) => r.title));
+  });
+
   it("keeps results with no coordinates rather than dropping them blind", () => {
     const results = [
       result({ title: "Has coords", lat: 17.35, lng: 78.47 }),
