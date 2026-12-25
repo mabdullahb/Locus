@@ -157,7 +157,10 @@ export function useScrapeWebSocket(sessionId: string | null) {
         const store = useExtractionStore.getState();
 
         if (session.status === "completed") {
-          const leadsRes = await fetch("/api/leads?page=1&pageSize=5000");
+          // Scoped to this session, same as the WebSocket "complete" path.
+          // Fetching every lead in the account made a search with 0 results
+          // show the user's older, unrelated leads as if it had found them.
+          const leadsRes = await fetch(`/api/leads?sessionId=${encodeURIComponent(sessionId)}&page=1&pageSize=5000`);
           const leadsBody = await leadsRes.json().catch(() => ({}));
           if (leadsBody.leads) useLeadsStore.getState().replaceLeads(leadsBody.leads);
           store.setComplete(session.yield.leads, {

@@ -74,6 +74,12 @@ describe("useScrapeWebSocket reconciliation poll", () => {
     expect(useExtractionStore.getState().status).toBe("complete");
     expect(useExtractionStore.getState().locationsFound).toBe(9);
     expect(useLeadsStore.getState().leads).toHaveLength(1);
+    // Only this session's leads, never the whole account: a 0-result search
+    // used to show the user's older, unrelated leads.
+    const leadsCall = (global.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls
+      .map((c) => c[0] as string)
+      .find((u) => u.includes("/api/leads"));
+    expect(leadsCall).toContain("sessionId=session-1");
   });
 
   it("marks the extraction failed if the DB says so", async () => {
