@@ -151,7 +151,10 @@ Once the app is running and you've created an account:
    Anthropic, or OpenRouter) before anything can run. SerpApi and Serper.dev
    both have a free way to get started, no card required. A Hunter.io key
    is optional, it has a free tier (50 lookups/month) and, when added, gets
-   checked before the website-and-AI enrichment step runs.
+   checked before the website-and-AI enrichment step runs. **Test keys** at
+   the top of the page runs one small live check per key (a few credits) and
+   tells you if a provider stopped sending something Locus needs, like phone
+   numbers.
 
    ![API Keys](docs/screenshots/api-keys.png)
 
@@ -159,7 +162,9 @@ Once the app is running and you've created an account:
    for several at once (a `query` column and a `location` column, an
    optional `radius` column per row). Progress streams in live: businesses
    found, phone numbers extracted, emails verified, as they happen, not
-   just at the end.
+   just at the end. If the provider's results look wrong (no phone numbers,
+   no map coordinates, most results filtered out), the dashboard says so
+   when the search finishes instead of quietly saving bad data.
 
 3. **Work the results.** The leads table supports filtering by status
    (verified, needs enrichment, pending, failed), search, sort, and bulk

@@ -50,6 +50,7 @@ export function ProgressPipeline() {
   const hasMore = useExtractionStore((s) => s.hasMore);
   const loadingMore = useExtractionStore((s) => s.loadingMore);
   const loadMore = useExtractionStore((s) => s.loadMore);
+  const warnings = useExtractionStore((s) => s.warnings);
 
   return (
     <div className="rounded-xl border border-border bg-card p-6">
@@ -111,7 +112,7 @@ export function ProgressPipeline() {
       {status === "aborted" && (
         <div className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm text-muted-foreground">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <p>Extraction cancelled. Any leads already found were saved.</p>
+          <p>Extraction cancelled. Leads saved before you cancelled are kept.</p>
         </div>
       )}
 
@@ -120,6 +121,17 @@ export function ProgressPipeline() {
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <p>{errorMessage}</p>
+          </div>
+        </div>
+      )}
+
+      {status === "complete" && warnings.length > 0 && (
+        <div role="status" className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm text-foreground">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          <div className="flex flex-col gap-1">
+            {warnings.map((w) => (
+              <p key={w}>{w}</p>
+            ))}
           </div>
         </div>
       )}

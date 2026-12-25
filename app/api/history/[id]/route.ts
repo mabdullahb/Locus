@@ -58,6 +58,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     completedAt: session.completedAt?.getTime() ?? null,
     duration: session.duration,
     errorLog: session.errorLog,
+    // Provider checks from the latest batch (see lib/search/health.ts).
+    warnings: Array.isArray((session.config as Record<string, unknown> | null)?.warnings)
+      ? ((session.config as Record<string, unknown>).warnings as unknown[]).filter((w): w is string => typeof w === "string")
+      : [],
   });
 }
 

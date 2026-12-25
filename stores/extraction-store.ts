@@ -41,6 +41,9 @@ interface ExtractionState {
   // drives whether the "Load 100 more" button is shown.
   hasMore: boolean;
   loadingMore: boolean;
+  // Plain-language notes when the search provider's response looked wrong
+  // (no phones, no categories, ...). See lib/search/health.ts.
+  warnings: string[];
 
   startExtraction: (config: ExtractionConfig) => void;
   loadMore: () => Promise<void>;
@@ -48,7 +51,13 @@ interface ExtractionState {
   dismissComplete: () => void;
   setStage: (stage: string, progress: number, metrics: Record<string, number>) => void;
   updateMetrics: (metrics: Record<string, number>) => void;
-  setComplete: (totalYield: number, finalMetrics?: Record<string, number> & { hasMore?: boolean }) => void;
+  setComplete: (
+    totalYield: number,
+    finalMetrics?: Partial<Record<"locationsFound" | "phonesExtracted" | "emailsVerified" | "fullyEnriched", number>> & {
+      hasMore?: boolean;
+      warnings?: string[];
+    },
+  ) => void;
   setError: (message: string) => void;
   hydrateResumable: (session: {
     id: string;
@@ -72,6 +81,7 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
   sessionId: null,
   hasMore: false,
   loadingMore: false,
+  warnings: [],
 
   // Every "stage"/"metrics" broadcast from the server carries the current
   // absolute totals (e.g. locationsFound is always results.length, the same
@@ -110,6 +120,7 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
       progress: 100,
       loadingMore: false,
       hasMore: finalMetrics?.hasMore ?? false,
+      warnings: finalMetrics?.warnings ?? [],
       locationsFound: finalMetrics?.locationsFound ?? totalYield,
       phonesExtracted: finalMetrics?.phonesExtracted ?? get().phonesExtracted,
       emailsVerified: finalMetrics?.emailsVerified ?? get().emailsVerified,
@@ -162,6 +173,7 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
       errorMessage: null,
       hasMore: false,
       loadingMore: false,
+      warnings: [],
       config,
     });
 
@@ -215,7 +227,7 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
     const sessionId = get().sessionId;
     if (!sessionId || get().loadingMore) return;
 
-    set({ loadingMore: true, status: "running", stage: "parsing", errorMessage: null });
+    set({ loadingMore: true, status: "running", stage: "parsing", errorMessage: null, warnings: [] });
 
     try {
       const res = await fetch(`${API_BASE}/scrape/${sessionId}/more`, { method: "POST" });
