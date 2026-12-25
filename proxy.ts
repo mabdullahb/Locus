@@ -1,6 +1,7 @@
 import NextAuth from "next-auth";
 import authConfig from "@/lib/auth.config";
 import { NextResponse } from "next/server";
+import { sessionCheckUrls } from "@/lib/session-check-url";
 
 // Page routes get an extra revocation check on top of auth()'s JWT-presence
 // gate: a revoked session (Settings > Security) still carries a validly
@@ -30,10 +31,17 @@ export default auth(async (req) => {
     return NextResponse.next();
   }
 
-  const checkUrl = new URL("/api/account/session-check", req.url);
-  const check = await fetch(checkUrl, {
-    headers: { cookie: req.headers.get("cookie") || "" },
-  }).catch(() => null);
+  const headers = {
+    cookie: req.headers.get("cookie") || "",
+    // Keeps next-auth reading the same (https or not) cookie name when no
+    // NEXTAUTH_URL is set, since the local call itself is plain http.
+    "x-forwarded-proto": req.headers.get("x-forwarded-proto") || req.nextUrl.protocol.replace(":", ""),
+  };
+  let check: Response | null = null;
+  for (const url of sessionCheckUrls(req.url)) {
+    check = await fetch(url, { headers }).catch(() => null);
+    if (check) break; // a reply, even a 401, is the answer; only a network failure tries the next
+  }
 
   if (!check || !check.ok) {
     return NextResponse.redirect(new URL("/login", req.url));
