@@ -88,10 +88,13 @@ export function SessionCompareModal({ ids, onClose }: { ids: [string, string]; o
     >
       <div
         className="w-full max-w-2xl rounded-xl border border-border bg-card p-6 shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="compare-sessions-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between">
-          <h2 className="font-display text-lg font-semibold text-foreground">Compare sessions</h2>
+          <h2 id="compare-sessions-title" className="font-display text-lg font-semibold text-foreground">Compare sessions</h2>
           <button onClick={onClose} aria-label="Close comparison" className="rounded p-1 text-muted-foreground hover:bg-muted">
             <X className="h-5 w-5" />
           </button>

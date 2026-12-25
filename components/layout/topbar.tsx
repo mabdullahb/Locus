@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { History, LogOut, Menu } from "lucide-react";
 import { signOut, useSession } from "next-auth/react";
 import { useHistoryStore } from "@/stores/history-store";
@@ -22,6 +22,19 @@ export function Topbar() {
   const sessionCount = useHistoryStore((s) => s.sessions.length);
   const toggleMobileSidebar = useUIStore((s) => s.toggleMobileSidebar);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Escape closes the open account menu and returns focus to its button.
+  useEffect(() => {
+    if (!showUserMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setShowUserMenu(false);
+      menuButtonRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [showUserMenu]);
 
   return (
     <header className="flex h-14 items-center gap-4 border-b border-border bg-background px-4 lg:px-6">
@@ -36,6 +49,8 @@ export function Topbar() {
       <div className="ml-auto flex items-center gap-3">
         <button
           onClick={togglePanel}
+          // The "History" text is hidden on phones, which left the button unnamed.
+          aria-label={sessionCount > 0 ? `History, ${sessionCount} ${sessionCount === 1 ? "search" : "searches"}` : "History"}
           className="relative flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <History className="h-4 w-4" />
@@ -49,6 +64,7 @@ export function Topbar() {
 
         <div className="relative">
           <button
+            ref={menuButtonRef}
             onClick={() => setShowUserMenu(!showUserMenu)}
             // Screen readers announced only the initials ("QD"), with no
             // hint that this opens the account menu or whether it's open.
