@@ -64,4 +64,19 @@ describe("parseBulkSearchCsv", () => {
     expect(result.rows).toHaveLength(MAX_BULK_SEARCH_ROWS);
     expect(result.errors.some((e) => e.includes(String(MAX_BULK_SEARCH_ROWS)))).toBe(true);
   });
+  it("never queues a header with other common names as a search", () => {
+    const result = parseBulkSearchCsv("Business,City\nschool,Ambajogai");
+    expect(result.errors).toEqual([]);
+    expect(result.rows).toEqual([{ query: "school", location: "Ambajogai", radius: undefined }]);
+  });
+
+  it("reads columns by header name, so location,query is not swapped", () => {
+    const result = parseBulkSearchCsv("location,radius,query\nPune,5,bakery");
+    expect(result.rows).toEqual([{ query: "bakery", location: "Pune", radius: "5" }]);
+  });
+
+  it("finds the other column when the header names only one", () => {
+    const result = parseBulkSearchCsv("name,somewhere\ndentist,Latur");
+    expect(result.rows).toEqual([{ query: "dentist", location: "Latur", radius: undefined }]);
+  });
 });
