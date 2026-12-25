@@ -49,12 +49,11 @@ export function Topbar() {
       <div className="ml-auto flex items-center gap-3">
         <button
           onClick={togglePanel}
-          // The "History" text is hidden on phones, which left the button unnamed.
-          aria-label={sessionCount > 0 ? `History, ${sessionCount} ${sessionCount === 1 ? "search" : "searches"}` : "History"}
           className="relative flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <History className="h-4 w-4" />
-          <span className="hidden sm:inline">History</span>
+          {/* Only visually hidden on phones: display:none left the button unnamed. */}
+          <span className="sr-only sm:not-sr-only">History</span>
           {sessionCount > 0 && (
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-medium text-primary-foreground">
               {sessionCount}
