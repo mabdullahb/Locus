@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { useExtractionStore } from "@/stores/extraction-store";
 import { ProgressPipeline } from "@/components/dashboard/progress-pipeline";
@@ -33,5 +33,18 @@ describe("provider warnings on the dashboard", () => {
     render(<ProgressPipeline />);
     expect(screen.getByText(/Leads saved before you cancelled are kept/)).toBeInTheDocument();
     expect(screen.queryByText(/Any leads already found were saved/)).toBeNull();
+  });
+});
+
+describe("search errors on the dashboard", () => {
+  afterEach(() => useExtractionStore.setState({ status: "idle", stage: "idle", errorMessage: null }));
+
+  it("announces the error and brings it into view, since it is often below the fold", () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    useExtractionStore.setState({ status: "error", errorMessage: "Add a Serper.dev key in Settings > API Keys." });
+    render(<ProgressPipeline />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Add a Serper.dev key");
+    expect(scrollIntoView).toHaveBeenCalled();
   });
 });

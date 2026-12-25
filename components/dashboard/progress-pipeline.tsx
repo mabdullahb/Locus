@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useExtractionStore, type PipelineStage } from "@/stores/extraction-store";
 import { cn } from "@/lib/utils";
 import { AbortMissionButton } from "./abort-mission-button";
@@ -51,6 +52,14 @@ export function ProgressPipeline() {
   const loadingMore = useExtractionStore((s) => s.loadingMore);
   const loadMore = useExtractionStore((s) => s.loadMore);
   const warnings = useExtractionStore((s) => s.warnings);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // The error sits below the search form, often off screen, so a rejected
+  // search (no API key, for one) looked like nothing happened.
+  const showError = status === "error" && Boolean(errorMessage);
+  useEffect(() => {
+    if (showError) errorRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  }, [showError, errorMessage]);
 
   return (
     <div className="rounded-xl border border-border bg-card p-6">
@@ -116,8 +125,8 @@ export function ProgressPipeline() {
         </div>
       )}
 
-      {status === "error" && errorMessage && (
-        <div className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+      {showError && (
+        <div ref={errorRef} role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <div>
             <p>{errorMessage}</p>
