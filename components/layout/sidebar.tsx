@@ -10,7 +10,6 @@ import {
   Puzzle,
   BarChart3,
   Key,
-  Shield,
   ShieldAlert,
   Settings,
   ChevronLeft,
@@ -42,7 +41,6 @@ const navGroups = [
     label: "System",
     items: [
       { href: "/api-keys", label: "API Keys", icon: Key },
-      { href: "/proxy", label: "Proxy Management", icon: Shield },
       { href: "/settings", label: "Settings", icon: Settings },
     ],
   },

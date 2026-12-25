@@ -632,10 +632,6 @@ export default function HistoryPage() {
                             Configuration Snapshot
                           </p>
                           <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px]">
-                            <span className="text-muted-foreground">Concurrency</span>
-                            <span className="text-foreground">{session.config.concurrency} threads</span>
-                            <span className="text-muted-foreground">Proxy Type</span>
-                            <span className="text-foreground capitalize">{session.config.proxyType}</span>
                             <span className="text-muted-foreground">Enrichment</span>
                             <span className="text-foreground capitalize">{session.config.enrichmentDepth}</span>
                             <span className="text-muted-foreground">Max Results</span>

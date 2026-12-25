@@ -51,7 +51,6 @@ export const config = {
     "/enrichment/:path*",
     "/analytics/:path*",
     "/api-keys/:path*",
-    "/proxy/:path*",
     "/admin/:path*",
     "/api/admin/:path*",
     "/api/leads/:path*",

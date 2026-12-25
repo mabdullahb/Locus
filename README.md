@@ -65,7 +65,7 @@ providers.
 
 Locus pulls data from Google Maps and third-party search APIs. Automated
 collection of Google Maps data is against Google's Terms of Service. You are
-responsible for how you run this, which providers and proxies you use, and
+responsible for how you run this, which providers you use, and
 whether that is allowed where you operate. This project is provided for research
 and educational purposes with no warranty. See the licence.
 
