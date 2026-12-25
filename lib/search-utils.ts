@@ -62,10 +62,22 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
 // no geographic constraint, so a 1km search could return results from
 // anywhere. There's no separate geocoding call for the searched location
 // (which would need its own API key/dependency); instead the center point is
-// the centroid of whichever results in this batch have coordinates, and
-// anything farther than the chosen radius from that centroid is dropped.
+// the median position of whichever results in this batch have coordinates,
+// and anything farther than the chosen radius from it is dropped.
+//
+// Median, not mean: providers sometimes mix in a stray result far away
+// (Serper returned one school ~700 km off for "school ambajogai"). A single
+// outlier dragged the mean ~35 km away from the real cluster, so with a
+// 25 km radius every result failed the check and the search saved 0 leads.
+// The median stays on the cluster as long as most results are local.
 // Results with no coordinates (a provider field missing/changed) are kept
 // rather than silently dropped, since we have no way to judge their distance.
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 export function filterByRadius(results: SearchResultItem[], radiusKm: string): SearchResultItem[] {
   if (radiusKm === "unlimited") return results;
   const radius = parseFloat(radiusKm);
@@ -76,8 +88,8 @@ export function filterByRadius(results: SearchResultItem[], radiusKm: string): S
   );
   if (withCoords.length === 0) return results;
 
-  const centerLat = withCoords.reduce((sum, r) => sum + r.lat, 0) / withCoords.length;
-  const centerLng = withCoords.reduce((sum, r) => sum + r.lng, 0) / withCoords.length;
+  const centerLat = median(withCoords.map((r) => r.lat));
+  const centerLng = median(withCoords.map((r) => r.lng));
 
   return results.filter((r) => {
     if (r.lat == null || r.lng == null) return true;
