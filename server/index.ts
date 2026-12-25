@@ -14,6 +14,7 @@ import { verifySmtp } from "@/lib/enrichment/smtp-verifier";
 import { parseLocale, filterByRadius, filterByRelevance, topCategories, computeDedupeKey, type SearchResultItem } from "@/lib/search-utils";
 import { verifyInternalSecret } from "@/lib/internal-auth";
 import { fetchSerperResults, categoriesOf } from "@/lib/search/serper";
+import { isSessionStillRunning } from "@/lib/scrape/session-guard";
 
 const EMAIL_REGEXP = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
@@ -466,6 +467,12 @@ new Worker<ScrapeJobData>(
       }
       const extractionKey = decryptApiKey(extractionKeyRecord.encryptedKey);
 
+      // Cancelled while queued: don't spend search credits on it.
+      if (await isCancelled(sessionId)) {
+        broadcast(sessionId, "aborted", { message: "Extraction cancelled" });
+        return { sessionId, cancelled: true };
+      }
+
       const batch = await runSearchBatch(searchProvider, extractionKey, query, location, continuation, locale);
       // Decided once from the first page's top results and saved with the
       // session: a "Load more" batch starts deep in the ranking, where the
@@ -511,9 +518,17 @@ new Worker<ScrapeJobData>(
       const results: SearchResultItem[] = [];
       let newLeads: { id: string; businessName: string; location: string; phone: string | null; website: string | null; lat: number | null; lng: number | null; status: string }[] = [];
       let reFoundCount = 0;
+      let cancelledBeforeSave = false;
 
       await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+
+        // The search fetch above can take 10s+. A cancel during it must
+        // stop these results from being saved, not just stop enrichment.
+        if (!(await isSessionStillRunning(tx, sessionId))) {
+          cancelledBeforeSave = true;
+          return;
+        }
 
         const existingLeads = await tx.businessLead.findMany({
           where: { session: { userId } },
@@ -598,6 +613,11 @@ new Worker<ScrapeJobData>(
           );
         }
       });
+
+      if (cancelledBeforeSave) {
+        broadcast(sessionId, "aborted", { message: "Extraction cancelled" });
+        return { sessionId, cancelled: true };
+      }
 
       if (reFoundCount > 0) {
         console.log(`Session ${sessionId}: ${reFoundCount} result(s) matched a business already known from an earlier search, updated rather than duplicated.`);
