@@ -196,6 +196,9 @@ export function BulkActions() {
         >
           <div
             className="w-full max-w-sm rounded-xl border border-border bg-card p-6 shadow-xl"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="bulk-delete-title"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -203,7 +206,7 @@ export function BulkActions() {
                 <TriangleAlert className="h-4.5 w-4.5" />
               </div>
               <div>
-                <h2 className="font-display text-base font-semibold text-foreground">
+                <h2 id="bulk-delete-title" className="font-display text-base font-semibold text-foreground">
                   Delete {selectedIds.size} lead{selectedIds.size === 1 ? "" : "s"}?
                 </h2>
                 <p className="mt-1 text-sm text-muted-foreground">

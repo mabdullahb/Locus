@@ -52,6 +52,7 @@ describe("useScrapeWebSocket reconciliation poll", () => {
               status: "completed",
               yield: { leads: 9, phones: 5, emails: 3, enriched: 3 },
               errorLog: null,
+              warnings: ["Serper.dev returned no business categories."],
             }),
         });
       }
@@ -80,6 +81,8 @@ describe("useScrapeWebSocket reconciliation poll", () => {
       .map((c) => c[0] as string)
       .find((u) => u.includes("/api/leads"));
     expect(leadsCall).toContain("sessionId=session-1");
+    // Provider warnings reach the dashboard on this path too, not only via WebSocket.
+    expect(useExtractionStore.getState().warnings).toEqual(["Serper.dev returned no business categories."]);
   });
 
   it("marks the extraction failed if the DB says so", async () => {

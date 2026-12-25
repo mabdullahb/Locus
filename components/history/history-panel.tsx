@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { X, History, ExternalLink } from "lucide-react";
 import { useHistoryStore, type HistorySession } from "@/stores/history-store";
@@ -8,111 +8,47 @@ import { useExtractionStore } from "@/stores/extraction-store";
 import { buildRerunUrl } from "@/lib/rerun-params";
 import { HistoryCard } from "./history-card";
 
+const LIVE_REFRESH_MS = 5000;
+
 export function HistoryPanel() {
   const router = useRouter();
   const sessions = useHistoryStore((s) => s.sessions);
   const isPanelOpen = useHistoryStore((s) => s.isPanelOpen);
   const closePanel = useHistoryStore((s) => s.closePanel);
-  const addSession = useHistoryStore((s) => s.addSession);
   const replaceSessions = useHistoryStore((s) => s.replaceSessions);
-  const updateSession = useHistoryStore((s) => s.updateSession);
 
   const extractionStatus = useExtractionStore((s) => s.status);
-  const locationsFound = useExtractionStore((s) => s.locationsFound);
-  const phonesExtracted = useExtractionStore((s) => s.phonesExtracted);
-  const emailsVerified = useExtractionStore((s) => s.emailsVerified);
-  const fullyEnriched = useExtractionStore((s) => s.fullyEnriched);
-  const config = useExtractionStore((s) => s.config);
-  const errorMessage = useExtractionStore((s) => s.errorMessage);
 
-  const liveSessionId = useRef<string | null>(null);
+  const sessionId = useExtractionStore((s) => s.sessionId);
 
-  useEffect(() => {
+  // The panel shows the real sessions from the database, nothing synthesized.
+  // It used to insert a client-made "Live Extraction / Current" placeholder
+  // when a search started and try to keep it in step with the dashboard.
+  // That placeholder was never swapped for the real row, so until a reload
+  // the newest entry had made-up settings (Re-run filled the form with
+  // "Live Extraction" in "Current"), and a search rejected before it
+  // started (no API key) left it stuck as "still running" with no row
+  // behind it at all.
+  const refresh = useCallback(() => {
     fetch("/api/history?pageSize=100")
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data.sessions?.length) {
-          replaceSessions(data.sessions);
-        }
+        if (data && Array.isArray(data.sessions)) replaceSessions(data.sessions);
       })
       .catch(() => {});
   }, [replaceSessions]);
 
+  // On mount, when a search gets its session id, and when it ends.
   useEffect(() => {
-    if (extractionStatus === "running" && !liveSessionId.current) {
-      const id = `hist-live-${Date.now()}`;
-      liveSessionId.current = id;
-      addSession({
-        id,
-        query: "Live Extraction",
-        location: "Current",
-        status: "running",
-        yield: { leads: 0, emails: 0, phones: 0, enriched: 0 },
-        config: {
-          keyword: "Live Extraction",
-          location: "Current",
-          radius: "10",
-          concurrency: 4,
-          proxyType: "datacenter",
-          enrichmentDepth: config?.enrichmentDepth ?? "standard",
-          maxResults: 100,
-          locale: "en-US",
-        },
-        startedAt: Date.now(),
-        completedAt: null,
-        duration: null,
-        errorLog: null,
-      });
-    }
-  }, [extractionStatus, config?.enrichmentDepth, addSession]);
+    refresh();
+  }, [refresh, sessionId, extractionStatus]);
 
+  // While a search runs, its row's counts change, so poll for them.
   useEffect(() => {
-    if (!liveSessionId.current) return;
-    updateSession(liveSessionId.current, {
-      yield: {
-        leads: locationsFound,
-        emails: emailsVerified,
-        phones: phonesExtracted,
-        enriched: fullyEnriched,
-      },
-    });
-  }, [locationsFound, phonesExtracted, emailsVerified, fullyEnriched, updateSession]);
-
-  useEffect(() => {
-    const id = liveSessionId.current;
-    if (!id) return;
-
-    if (extractionStatus === "complete") {
-      updateSession(id, {
-        status: "completed",
-        completedAt: Date.now(),
-        duration: Math.round((Date.now() - (sessions.find((s) => s.id === id)?.startedAt ?? Date.now())) / 1000),
-      });
-      liveSessionId.current = null;
-    } else if (extractionStatus === "error") {
-      updateSession(id, {
-        status: "failed",
-        completedAt: Date.now(),
-        duration: Math.round((Date.now() - (sessions.find((s) => s.id === id)?.startedAt ?? Date.now())) / 1000),
-        errorLog: errorMessage,
-      });
-      liveSessionId.current = null;
-    } else if (extractionStatus === "aborted") {
-      updateSession(id, {
-        status: "aborted",
-        completedAt: Date.now(),
-        duration: Math.round((Date.now() - (sessions.find((s) => s.id === id)?.startedAt ?? Date.now())) / 1000),
-        errorLog: "User aborted the extraction.",
-      });
-      liveSessionId.current = null;
-    }
-  }, [extractionStatus, errorMessage, sessions, updateSession]);
-
-  useEffect(() => {
-    if (extractionStatus === "idle") {
-      liveSessionId.current = null;
-    }
-  }, [extractionStatus]);
+    if (extractionStatus !== "running") return;
+    const timer = setInterval(refresh, LIVE_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [extractionStatus, refresh]);
 
   // Was previously a no-op navigate that ignored the session entirely —
   // "Re-run with same config" didn't actually carry any config anywhere.

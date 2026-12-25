@@ -21,6 +21,9 @@ export interface ParseBulkSearchCsvResult {
 // Someone with a genuinely larger list splits it into multiple uploads.
 export const MAX_BULK_SEARCH_ROWS = 50;
 
+const QUERY_HEADERS = new Set(["query", "keyword", "keywords", "search", "term", "business", "business type", "category", "name"]);
+const LOCATION_HEADERS = new Set(["location", "city", "place", "area", "town", "region", "address", "where"]);
+
 export function parseBulkSearchCsv(csvText: string): ParseBulkSearchCsvResult {
   const trimmedInput = csvText.trim();
   if (!trimmedInput) {
@@ -37,9 +40,22 @@ export function parseBulkSearchCsv(csvText: string): ParseBulkSearchCsvResult {
 
   // A header row ("query,location") and a file with no header at all (just
   // straight into data) are both reasonable things for someone exporting
-  // from a spreadsheet to produce, so detect rather than require one.
+  // from a spreadsheet to produce, so detect rather than require one. A
+  // header is matched by column name, in any order and with common
+  // spreadsheet names ("Business, City"), so it is never queued as a search
+  // and "location,query" doesn't swap the two.
   const first = raw[0].map((c) => String(c ?? "").trim().toLowerCase());
-  const hasHeader = first[0] === "query" || first[0] === "keyword";
+  const queryCol = first.findIndex((c) => QUERY_HEADERS.has(c));
+  const locationCol = first.findIndex((c) => LOCATION_HEADERS.has(c));
+  const hasHeader = queryCol !== -1 || locationCol !== -1;
+  const radiusIdx = first.indexOf("radius");
+  const cols = hasHeader
+    ? {
+        query: queryCol !== -1 ? queryCol : locationCol === 0 ? 1 : 0,
+        location: locationCol !== -1 ? locationCol : queryCol === 1 ? 0 : 1,
+        radius: radiusIdx !== -1 ? radiusIdx : 2,
+      }
+    : { query: 0, location: 1, radius: 2 };
   const dataRows = hasHeader ? raw.slice(1) : raw;
 
   const rows: BulkSearchRow[] = [];
@@ -47,9 +63,9 @@ export function parseBulkSearchCsv(csvText: string): ParseBulkSearchCsvResult {
 
   dataRows.forEach((cells, i) => {
     const rowNum = i + (hasHeader ? 2 : 1); // 1-indexed, accounts for the header line
-    const query = String(cells[0] ?? "").trim();
-    const location = String(cells[1] ?? "").trim();
-    const radiusCell = cells[2];
+    const query = String(cells[cols.query] ?? "").trim();
+    const location = String(cells[cols.location] ?? "").trim();
+    const radiusCell = cells[cols.radius];
     const radius = radiusCell != null && String(radiusCell).trim() ? String(radiusCell).trim() : undefined;
 
     if (!query && !location) return; // fully blank row (trailing newline, etc.), skip silently

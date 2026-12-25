@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
-import { Search, Brain, Mail, Trash2, CheckCircle2, AlertCircle, Loader2, ExternalLink } from "lucide-react";
+import { Search, Brain, Mail, Trash2, CheckCircle2, AlertCircle, XCircle, Loader2, ExternalLink, Activity } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
+import { getProviderLabel } from "@/lib/enrichment/provider-registry";
 
 const PROVIDER_SECTIONS = [
   {
@@ -51,6 +52,13 @@ interface SavedKey {
   createdAt: string;
 }
 
+interface KeyTestResult {
+  provider: string;
+  label: string;
+  status: "ok" | "warning" | "failed";
+  message: string;
+}
+
 interface OpenRouterModelOption {
   id: string;
   name: string;
@@ -69,6 +77,13 @@ export function ApiKeysTab() {
   const [confirmingRemove, setConfirmingRemove] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [testResults, setTestResults] = useState<KeyTestResult[] | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
+  // Results describe the keys as they were when tested. Adding, replacing
+  // or removing a key gives `keys` a new identity, which hides them.
+  const [testedKeys, setTestedKeys] = useState<SavedKey[] | null>(null);
+  const testIsCurrent = testedKeys === keys;
 
   const [provider, setProvider] = useState("serpapi");
   const [apiKey, setApiKey] = useState("");
@@ -145,7 +160,7 @@ export function ApiKeysTab() {
       }
       setApiKey("");
       setSelectedModel("");
-      setSuccess(`API key for ${provider} saved`);
+      setSuccess(`${getProviderLabel(provider)} key saved`);
       await fetchKeys();
     } catch (err) {
       setError((err as Error).message);
@@ -164,7 +179,7 @@ export function ApiKeysTab() {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to remove");
-      setSuccess(`API key for ${prov} removed`);
+      setSuccess(`${getProviderLabel(prov)} key removed`);
       await fetchKeys();
     } catch (err) {
       setError((err as Error).message);
@@ -174,6 +189,23 @@ export function ApiKeysTab() {
   };
 
   const getSavedKey = (prov: string) => keys.find((k) => k.provider === prov);
+
+  const runKeyTest = async () => {
+    setTesting(true);
+    setTestError(null);
+    setTestResults(null);
+    setTestedKeys(keys);
+    try {
+      const res = await fetch("/api/settings/test-keys", { method: "POST" });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || "Key test failed. Please try again.");
+      setTestResults(body.results ?? []);
+    } catch (err) {
+      setTestError((err as Error).message);
+    } finally {
+      setTesting(false);
+    }
+  };
 
   return (
     <div className="space-y-8">
@@ -198,6 +230,61 @@ export function ApiKeysTab() {
         </div>
       ) : (
         <>
+          <div className="rounded-xl border border-border bg-card p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <Activity className="h-5 w-5 text-primary" />
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-foreground">Test keys</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Runs one small live check per saved key, to catch a provider that changed its results. Uses a few credits.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={runKeyTest}
+                disabled={testing || keys.length === 0}
+                className="flex items-center gap-1.5 rounded-md border border-input px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {testing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {testing ? "Testing..." : "Test keys"}
+              </button>
+            </div>
+
+            {keys.length === 0 && <p className="mt-4 text-xs text-muted-foreground">Add a key below first.</p>}
+            {testing && (
+              <p className="mt-4 text-xs text-muted-foreground" role="status">
+                Testing {keys.length} {keys.length === 1 ? "key" : "keys"}. This can take up to a minute.
+              </p>
+            )}
+            {testIsCurrent && testError && (
+              <div className="mt-4 flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {testError}
+              </div>
+            )}
+            {testIsCurrent && testResults && (
+              <ul className="mt-4 divide-y divide-border rounded-lg border border-border" aria-label="Key test results">
+                {testResults.length === 0 && <li className="px-4 py-3 text-sm text-muted-foreground">No active keys to test.</li>}
+                {testResults.map((r) => (
+                  <li key={r.provider} className="flex items-start gap-3 px-4 py-3 text-sm">
+                    {r.status === "ok" ? (
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-positive" aria-label="Working" />
+                    ) : r.status === "failed" ? (
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" aria-label="Failed" />
+                    ) : (
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-label="Warning" />
+                    )}
+                    <div>
+                      <p className="font-medium text-foreground">{r.label}</p>
+                      <p className={r.status === "failed" ? "text-destructive" : "text-muted-foreground"}>{r.message}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {PROVIDER_SECTIONS.map((section) => {
             const SectionIcon = section.icon;
             return (

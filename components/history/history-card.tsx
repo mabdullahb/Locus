@@ -67,13 +67,11 @@ export function HistoryCard({ session, onReRun, onViewDetails }: HistoryCardProp
 
   const [downloading, setDownloading] = useState(false);
   const [downloadFailed, setDownloadFailed] = useState(false);
-  // Live/in-progress rows are synthesized client-side (id like
-  // "hist-live-<timestamp>") before the real session lands from the DB —
-  // there's no ScrapeSession to export yet.
-  const isLivePlaceholder = session.id.startsWith("hist-live-");
+  // A search still running has no final results to export yet.
+  const isRunning = session.status === "running";
 
   const handleDownload = async () => {
-    if (downloading || isLivePlaceholder) return;
+    if (downloading || isRunning) return;
     setDownloading(true);
     setDownloadFailed(false);
     try {
@@ -152,17 +150,17 @@ export function HistoryCard({ session, onReRun, onViewDetails }: HistoryCardProp
           <span className="text-border">|</span>
           <button
             onClick={handleDownload}
-            disabled={downloading || isLivePlaceholder}
+            disabled={downloading || isRunning}
             className="flex items-center gap-1 rounded px-1.5 py-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
             title={
-              isLivePlaceholder
+              isRunning
                 ? "Still running — wait for it to finish"
                 : downloadFailed
                   ? "Download failed — try again"
                   : "Download CSV"
             }
             aria-label={
-              isLivePlaceholder
+              isRunning
                 ? "Still running, wait for it to finish"
                 : downloadFailed
                   ? "Download failed, try again"

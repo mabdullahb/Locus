@@ -9,12 +9,15 @@ import IORedis from "ioredis";
 import { decode } from "next-auth/jwt";
 import { Prisma } from "@/lib/generated/prisma/client";
 import { prisma } from "@/lib/db";
-import { hybridEnrichLead, decryptApiKey, sanitizeLog, describeEnrichmentError } from "@/lib/enrichment";
+import { hybridEnrichLead, decryptApiKey, sanitizeLog, describeEnrichmentError, enrichLead } from "@/lib/enrichment";
+import { checkKeys, type KeyCheckDeps } from "@/lib/providers/key-check";
 import { verifySmtp } from "@/lib/enrichment/smtp-verifier";
 import { parseLocale, filterByRadius, filterByRelevance, topCategories, computeDedupeKey, type SearchResultItem } from "@/lib/search-utils";
 import { verifyInternalSecret } from "@/lib/internal-auth";
 import { fetchSerperResults, categoriesOf } from "@/lib/search/serper";
 import { isSessionStillRunning } from "@/lib/scrape/session-guard";
+import { assessSearchResults, type ProviderWarning } from "@/lib/search/health";
+import { getProviderLabel } from "@/lib/enrichment/provider-registry";
 
 const EMAIL_REGEXP = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 
@@ -113,6 +116,44 @@ app.post("/api/scrape/more", requireInternalSecret, async (req, res) => {
     res.json({ jobId: job.id, sessionId });
   } catch {
     res.status(500).json({ error: "Failed to queue continuation job" });
+  }
+});
+
+// Settings > API Keys > Test keys. Small live calls only: one results page
+// for Serper/SerpApi, 3 places for Google Places (it bills per place
+// detail), one AI call, and Hunter's free account lookup.
+const keyCheckDeps: KeyCheckDeps = {
+  async search(provider, apiKey, query, location) {
+    if (provider === "serper") return (await fetchSerperResults(apiKey, query, location, 20, 1, "en-US")).results;
+    if (provider === "google_places") return (await fetchGooglePlacesResults(apiKey, query, location, 3, null, "en-US")).results;
+    return (await fetchSerpApiResults(apiKey, query, location, 20, 0, "en-US")).results;
+  },
+  enrich: (provider, apiKey, businessName, page, model) => enrichLead(provider, apiKey, businessName, page, model),
+  async hunterAccount(apiKey) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const res = await fetch(`https://api.hunter.io/v2/account?api_key=${encodeURIComponent(apiKey)}`, { signal: controller.signal });
+      return { ok: res.ok, status: res.status };
+    } finally {
+      clearTimeout(timeout);
+    }
+  },
+};
+
+app.post("/api/providers/check", requireInternalSecret, async (req, res) => {
+  try {
+    const { userId } = req.body as { userId: string };
+    if (!userId) return res.status(400).json({ error: "userId is required" });
+    const keys = await prisma.userApiKey.findMany({ where: { userId, isActive: true }, orderBy: { provider: "asc" } });
+    const results = await checkKeys(
+      keys.map((k) => ({ provider: k.provider, apiKey: decryptApiKey(k.encryptedKey), model: k.model })),
+      keyCheckDeps,
+    );
+    res.json({ results });
+  } catch (err) {
+    console.error("Key check failed:", sanitizeLog((err as Error).message || String(err)));
+    res.status(500).json({ error: "Key check failed" });
   }
 });
 
@@ -478,6 +519,7 @@ new Worker<ScrapeJobData>(
       // session: a "Load more" batch starts deep in the ranking, where the
       // top results are already the loose matches this filter removes.
       if (isInitial) relevantCategories = topCategories(batch.results);
+      const rawResults = batch.results;
       const beforeRelevance = batch.results.length;
       batch.results = filterByRelevance(batch.results, query, relevantCategories);
       if (batch.results.length < beforeRelevance) {
@@ -491,6 +533,19 @@ new Worker<ScrapeJobData>(
       // a provider that always returns an address (Google Places does,
       // reliably) simply never trips this filter.
       batch.results = batch.results.filter((r) => r.address && r.address.trim() !== "");
+
+      // A "Load more" that comes back empty is the normal end of the list,
+      // not a provider problem, so only the first batch reports no_results.
+      const warnings: ProviderWarning[] = assessSearchResults({
+        providerLabel: getProviderLabel(searchProvider),
+        raw: rawResults,
+        kept: batch.results.length,
+        query,
+        expectCategories: searchProvider === "serper" || searchProvider === "serpapi",
+      }).filter((w) => isInitial || w.code !== "no_results");
+      if (warnings.length > 0) {
+        console.warn(`Session ${sessionId}: provider check: ${warnings.map((w) => w.code).join(", ")}`);
+      }
 
       // Deep pagination on some providers (confirmed with Serper.dev) starts
       // re-returning the same business+address once the underlying result
@@ -868,6 +923,8 @@ new Worker<ScrapeJobData>(
             continuation: JSON.parse(JSON.stringify(batch.continuation)),
             hasMore: batch.hasMore,
             relevantCategories,
+            // Replaced each batch: they describe the latest provider response.
+            warnings: warnings.map((w) => w.message),
           } as Prisma.InputJsonValue,
         },
       });
@@ -896,6 +953,7 @@ new Worker<ScrapeJobData>(
         emailsVerified: verifiedInDb,
         fullyEnriched: verifiedInDb,
         hasMore: batch.hasMore,
+        warnings: warnings.map((w) => w.message),
         leads: finalLeads,
       });
       return { sessionId, totalYield: finalLeads.length, leads: finalLeads };

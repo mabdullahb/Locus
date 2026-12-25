@@ -61,7 +61,7 @@ export default function LoginPage() {
           </Link>
           <h1 className="font-display text-2xl font-semibold text-foreground">Sign in</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Enterprise Google Maps Intelligence
+            Self-hosted Google Maps lead extraction
           </p>
         </div>
 

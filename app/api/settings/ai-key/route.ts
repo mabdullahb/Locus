@@ -87,14 +87,16 @@ export async function POST(req: NextRequest) {
     // true }) and no orderBy, so leaving two keys active in the same
     // category (e.g. trying 9Router, then switching to OpenRouter without
     // removing the old key) makes Postgres's unspecified row order decide
-    // which provider actually runs on any given request.
+    // which provider actually runs on any given request. The replaced key
+    // is deleted, not just switched off: the settings page lists active keys
+    // only, so a switched-off key would stay stored where nobody can see or
+    // remove it.
     const otherProvidersInCategory = getProvidersByCategory(category)
       .map((p) => p.value)
       .filter((v) => v !== provider);
     if (otherProvidersInCategory.length > 0) {
-      await prisma.userApiKey.updateMany({
-        where: { userId, isActive: true, provider: { in: otherProvidersInCategory } },
-        data: { isActive: false },
+      await prisma.userApiKey.deleteMany({
+        where: { userId, provider: { in: otherProvidersInCategory } },
       });
     }
 
@@ -145,10 +147,8 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "provider query param required" }, { status: 400 });
     }
 
-    await prisma.userApiKey.updateMany({
-      where: { userId, provider },
-      data: { isActive: false },
-    });
+    // Remove means remove: the encrypted key is deleted, not kept switched off.
+    await prisma.userApiKey.deleteMany({ where: { userId, provider } });
 
     return NextResponse.json({ message: "API key removed" });
   } catch {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useCallback, useState, useRef } from "react";
 import { X, Upload, AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEscapeToClose } from "@/hooks/useEscapeToClose";
@@ -25,7 +25,12 @@ export function BulkSearchModal({ radius, onClose }: { radius: string; onClose: 
   const [queuedCount, setQueuedCount] = useState(0);
   const [rowErrors, setRowErrors] = useState<string[]>([]);
 
-  useEscapeToClose(onClose);
+  // Like the backdrop, Escape can't close the dialog while rows are queueing,
+  // or the rest would keep queueing with nothing on screen to show it.
+  const closeUnlessQueueing = useCallback(() => {
+    if (phase !== "queueing") onClose();
+  }, [phase, onClose]);
+  useEscapeToClose(closeUnlessQueueing);
 
   const handleFile = async (file: File) => {
     const text = await file.text();
@@ -77,10 +82,13 @@ export function BulkSearchModal({ radius, onClose }: { radius: string; onClose: 
     >
       <div
         className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bulk-search-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between">
-          <h2 className="font-display text-lg font-semibold text-foreground">Bulk search</h2>
+          <h2 id="bulk-search-title" className="font-display text-lg font-semibold text-foreground">Bulk search</h2>
           {phase !== "queueing" && (
             <button onClick={onClose} aria-label="Close bulk search" className="rounded p-1 text-muted-foreground hover:bg-muted">
               <X className="h-5 w-5" />

@@ -84,6 +84,7 @@ export function useScrapeWebSocket(sessionId: string | null) {
               emailsVerified: data.emailsVerified,
               fullyEnriched: data.fullyEnriched,
               hasMore: data.hasMore,
+              warnings: Array.isArray(data.warnings) ? data.warnings : [],
             });
             useLeadsStore.getState().addLeads(mapLeads(data.leads || [], sessionId));
             break;
@@ -170,6 +171,7 @@ export function useScrapeWebSocket(sessionId: string | null) {
             // verified leads, not every email found.
             emailsVerified: session.yield.verified,
             fullyEnriched: session.yield.verified,
+            warnings: Array.isArray(session.warnings) ? session.warnings : [],
           });
         } else if (session.status === "failed") {
           store.setError(session.errorLog || "Extraction failed");

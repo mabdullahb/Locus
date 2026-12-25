@@ -5,7 +5,7 @@ import { SessionProvider } from "@/components/providers/session-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Locus — Enterprise Google Maps Intelligence",
+  title: "Locus: self-hosted Google Maps lead extraction",
   description:
     "Extract, enrich, and export business intelligence from Google Maps with AI-powered precision.",
 };

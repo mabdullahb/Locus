@@ -70,10 +70,13 @@ export function LeadDetailModal({ leadId, onClose }: { leadId: string; onClose: 
     >
       <div
         className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lead-detail-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-start justify-between">
-          <h2 className="font-display text-lg font-semibold text-foreground">Lead Details</h2>
+          <h2 id="lead-detail-title" className="font-display text-lg font-semibold text-foreground">Lead Details</h2>
           <button onClick={onClose} aria-label="Close lead details" className="rounded p-1 text-muted-foreground hover:bg-muted">
             <X className="h-5 w-5" />
           </button>
