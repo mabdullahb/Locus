@@ -40,6 +40,15 @@ describe("fetchSerperResults", () => {
     expect(results[1].phone).toBeNull();
   });
 
+  it("passes each place's categories through, primary first", async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockReturnValue(
+      okJson({ places: [place(1, { type: "Pharmacy", types: ["Pharmacy", "Drug store"] }), place(2)] }),
+    );
+    const { results } = await fetchSerperResults("key", "pharmacy", "Ambajogai", 5, 1);
+    expect(results[0].categories).toEqual(["Pharmacy", "Drug store"]);
+    expect(results[1].categories).toBeNull();
+  });
+
   it("sends the query, page and locale in the request body", async () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockReturnValue(okJson({ places: [place(1)] }));
     await fetchSerperResults("key", "bakery", "Fredericksburg, TX", 5, 1, "de-DE");

@@ -4,10 +4,16 @@ type SerperMapsResponse = {
   // "@lat,lng,zoom" for the area Serper resolved the query to. Required on
   // every request after page 1, see below.
   ll?: string;
-  places?: Array<{ title?: string; address?: string; phoneNumber?: string; website?: string; rating?: number; ratingCount?: number; latitude?: number; longitude?: number; cid?: string }>;
+  places?: Array<{ title?: string; address?: string; phoneNumber?: string; website?: string; rating?: number; ratingCount?: number; latitude?: number; longitude?: number; cid?: string; type?: string; types?: string[] }>;
 };
 
 const FETCH_TIMEOUT = 30000;
+
+// Primary category first, then the rest without repeats.
+export function categoriesOf(type?: string, types?: string[]): string[] | null {
+  const all = [type, ...(Array.isArray(types) ? types : [])].filter((c): c is string => typeof c === "string" && c.trim() !== "");
+  return all.length ? [...new Set(all)] : null;
+}
 
 async function requestMapsPage(
   serperKey: string, q: string, page: number, gl: string, hl: string, ll: string | null,
@@ -89,6 +95,7 @@ export async function fetchSerperResults(
         reviews: item.ratingCount || null,
         lat: typeof item.latitude === "number" ? item.latitude : null,
         lng: typeof item.longitude === "number" ? item.longitude : null,
+        categories: categoriesOf(item.type, item.types),
       });
       if (results.length >= targetCount) break;
     }
