@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { Search, Brain, Mail, Trash2, CheckCircle2, AlertCircle, XCircle, Loader2, ExternalLink, Activity } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
+import { getProviderLabel } from "@/lib/enrichment/provider-registry";
 
 const PROVIDER_SECTIONS = [
   {
@@ -159,7 +160,7 @@ export function ApiKeysTab() {
       }
       setApiKey("");
       setSelectedModel("");
-      setSuccess(`API key for ${provider} saved`);
+      setSuccess(`${getProviderLabel(provider)} key saved`);
       await fetchKeys();
     } catch (err) {
       setError((err as Error).message);
@@ -178,7 +179,7 @@ export function ApiKeysTab() {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to remove");
-      setSuccess(`API key for ${prov} removed`);
+      setSuccess(`${getProviderLabel(prov)} key removed`);
       await fetchKeys();
     } catch (err) {
       setError((err as Error).message);
