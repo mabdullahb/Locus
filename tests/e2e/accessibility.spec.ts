@@ -14,7 +14,6 @@ const pages = [
   { name: "API Keys", path: "/api-keys" },
   { name: "Settings", path: "/settings" },
   { name: "Integrations", path: "/integrations" },
-  { name: "Proxy", path: "/proxy" },
 ];
 
 // Signed-out pages. These were never scanned, so a label/visible-text

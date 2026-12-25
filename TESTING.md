@@ -58,7 +58,6 @@ the one where they were first found:
 - Integrations (`/integrations`), including webhook delivery
 - Analytics (`/analytics`)
 - API Keys / Settings (`/api-keys`, `/settings`), all provider tabs
-- Proxy Management (`/proxy`)
 - Admin (`/admin`)
 - Export (any `/api/export/*` path)
 

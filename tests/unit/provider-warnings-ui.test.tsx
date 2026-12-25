@@ -48,3 +48,26 @@ describe("search errors on the dashboard", () => {
     expect(scrollIntoView).toHaveBeenCalled();
   });
 });
+
+describe("progress steps after a failure", () => {
+  afterEach(() => useExtractionStore.setState({ status: "idle", stage: "idle", errorMessage: null }));
+
+  it("marks only the step that failed, with no green checks, when the server refuses the search", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    globalThis.fetch = (() =>
+      Promise.resolve({ ok: false, status: 400, json: () => Promise.resolve({ error: "Add a search key first." }) })) as unknown as typeof fetch;
+    await useExtractionStore.getState().startExtraction({ keyword: "school", location: "ambajogai", enrichmentDepth: "standard" });
+    const { container } = render(<ProgressPipeline />);
+    expect(screen.getByText("Starting Extraction")).toHaveClass("text-destructive");
+    expect(container.querySelectorAll(".line-through")).toHaveLength(0);
+  });
+
+  it("checks the steps before the one where a running search failed", () => {
+    useExtractionStore.setState({ status: "running", stage: "enriching" });
+    useExtractionStore.getState().setError("Provider timed out.");
+    render(<ProgressPipeline />);
+    expect(screen.getByText("Parsing Listings")).toHaveClass("line-through");
+    expect(screen.getByText("Email/Phone Enrichment")).toHaveClass("text-destructive");
+    expect(screen.getByText("Formatting Dataset")).not.toHaveClass("line-through");
+  });
+});

@@ -138,7 +138,10 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
     // later successful extraction too, since nothing else in the store
     // ever reset it back to false. The button would reappear already
     // permanently disabled.
-    set({ status: "error", stage: "error", errorMessage: message, loadingMore: false });
+    // stage is left where the search stopped, so the progress list marks
+    // that step as failed. Setting it to "error" (not one of the steps)
+    // made every step look finished, with a green check on each.
+    set({ status: "error", errorMessage: message, loadingMore: false });
   },
 
   // Only called on Dashboard mount when the store is still idle (nothing
@@ -201,7 +204,6 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
         // what's really blocking the user.
         set({
           status: "error",
-          stage: "error",
           progress: 0,
           errorMessage: data.error || "Failed to start extraction — please try again.",
         });
@@ -213,7 +215,6 @@ export const useExtractionStore = create<ExtractionState>((set, get) => ({
 
     set({
       status: "error",
-      stage: "error",
       progress: 0,
       errorMessage: "Extraction service unavailable — please try again later.",
     });

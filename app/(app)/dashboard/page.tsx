@@ -7,6 +7,7 @@ import { CommandCenter } from "@/components/dashboard/command-center";
 import { LiveMetricsRow } from "@/components/dashboard/live-metrics-row";
 import { ProgressPipeline } from "@/components/dashboard/progress-pipeline";
 import { SessionFilterBanner } from "@/components/dashboard/session-filter-banner";
+import { SetupKeysBanner } from "@/components/dashboard/setup-keys-banner";
 import { DataTable } from "@/components/table/data-table";
 import { useExtractionStore } from "@/stores/extraction-store";
 import { useScrapeWebSocket } from "@/hooks/useScrapeWebSocket";
@@ -40,6 +41,7 @@ export default function DashboardPage() {
     <div className="flex flex-col gap-10">
       <PageHeader title="Dashboard" />
       <StatsRow />
+      <SetupKeysBanner />
       {/* CommandCenter reads useSearchParams() for the History "Re-run"
           hand-off, Next.js requires that behind a Suspense boundary. */}
       <Suspense fallback={null}>

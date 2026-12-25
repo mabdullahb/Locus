@@ -12,12 +12,9 @@ interface StageDef {
 }
 
 // "initializing"/"navigating" used to be labeled "Initializing Proxies" /
-// "Navigating Maps DOM" — leftover copy from an earlier version of this app
-// that did real Playwright browser-scraping of Google Maps directly. Neither
-// claim is true anymore for any current provider (SerpApi, Google Places,
-// Serper.dev are all plain API calls — see the Proxy Management page, which
-// already says proxy handling isn't applicable). Relabeled to not claim
-// specific work that isn't happening.
+// "Navigating Maps DOM", leftover copy from an earlier version that drove a
+// browser over Google Maps. Every current provider (SerpApi, Google Places,
+// Serper.dev) is a plain API call, so the labels describe only what happens.
 const stages: StageDef[] = [
   { key: "initializing", label: "Starting Extraction" },
   { key: "navigating", label: "Searching for Businesses" },
